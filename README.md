@@ -17,6 +17,8 @@ Claude Opus 可作为试用候选，项目还没有完成对它的听音验证�
 
 实际验证包含海顿《小夜曲》长笛版全曲，以及莫扎特 K.313 第一乐章长笛独奏第 1 至 32 小节。莫扎特的结果在人工复核和修正后通过听音核对。单个样谱的结果不能作为其他曲目或模型的准确率。当前范围覆盖单声部五线谱的清晰 PDF 和部分扫描件。钢琴大谱表、和弦、多声部合谱与手写谱尚未完成验收。遇到反复、延音线和乐队提示音，仍需核对原谱及最终试听。
 
+[海顿《小夜曲》长笛版全曲实测](examples/haydn-serenade-test.md)
+
 模型显示名见各家官方文档。[OpenAI 模型](https://learn.chatgpt.com/docs/models#recommended-models)、[Antigravity 模型](https://antigravity.google/docs/models/)、[Claude 模型](https://platform.claude.com/docs/en/models/overview)。
 
 ## 安装
