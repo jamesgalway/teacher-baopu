@@ -1,0 +1,27 @@
+{
+  "title": "Two-measure flute example",
+  "beats": 4,
+  "beat_type": 4,
+  "fifths": 0,
+  "tempo": 84,
+  "measures": [
+    {
+      "number": 1,
+      "events": [
+        {"pitch": "E5", "type": "quarter"},
+        {"pitch": "C5", "type": "eighth"},
+        {"pitch": "D5", "type": "eighth"},
+        {"pitch": "G5", "type": "half"}
+      ]
+    },
+    {
+      "number": 2,
+      "events": [
+        {"rest": true, "type": "quarter"},
+        {"pitch": "F#5", "type": "quarter"},
+        {"pitch": "F5", "type": "quarter"},
+        {"pitch": "E5", "type": "quarter"}
+      ]
+    }
+  ]
+}
