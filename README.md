@@ -19,6 +19,9 @@ Claude Opus 可作为试用候选，项目还没有完成对它的听音验证�
 
 [海顿《小夜曲》长笛版全曲实测](examples/haydn-serenade-test.md)
 
+- [打开全曲读屏文字谱](https://raw.githubusercontent.com/jamesgalway/teacher-baopu/main/examples/haydn-serenade-reader.txt)
+- [下载全曲试听 MIDI](https://raw.githubusercontent.com/jamesgalway/teacher-baopu/main/examples/haydn-serenade.mid)
+
 模型显示名见各家官方文档。[OpenAI 模型](https://learn.chatgpt.com/docs/models#recommended-models)、[Antigravity 模型](https://antigravity.google/docs/models/)、[Claude 模型](https://platform.claude.com/docs/en/models/overview)。
 
 ## 安装
