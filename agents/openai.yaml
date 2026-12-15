@@ -1,0 +1,4 @@
+interface:
+  display_name: "乐谱识别与复核"
+  short_description: "按谱种核对音符、演奏记号和声部，生成总谱与纯演奏试听。"
+  default_prompt: "使用 $score-pdf-to-text 按乐器和谱种识谱，独立复核演奏记号，交付 MusicXML 和纯演奏 MP3。"

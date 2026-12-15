@@ -2,7 +2,7 @@
 
 **Teacher Baopu for Blind and Low-Vision Musicians**
 
-把五线谱 PDF 或照片转换成中文读屏谱、试听 MIDI 和 MusicXML。面向视障音乐学习者，当前主要验证了**长笛等单旋律独奏分谱**。
+识别五线谱、简谱 PDF 和照片，先做 MusicXML 与纯演奏 MP3 核对版，按需再制作读屏谱和抱朴材料。面向视障音乐学习者，当前主要验证了**长笛等单旋律独奏分谱**。
 
 ## 实测环境与使用范围
 
@@ -40,13 +40,22 @@ Claude Opus 可作为试用候选，项目还没有完成对它的听音验证�
 
 3. 在客户端打开含原谱的工作项目，可以说「用谱子识别技能，从这份 PDF 读取长笛独奏第 1 到 16 小节，核对后给我试听 MIDI 和读屏文字」。原谱由使用者提供。
 
-## 怎样识谱
+## 识谱和复核
 
-1. **第一遍使用 Mode A。** 脚本给原谱加彩色五线标尺并按小节切图。模型结合整页图和切片逐音读取，写出结构化 JSON。
-2. **二审使用 Mode B。** 对扫描谱或密集段落，可另跑带符头标注的切图，再用 `audit_score_geometry.py` 把几何结果和初稿逐小节比较。报告会列出分歧、缺失数据、行首及指定的疑似 `Tutti` 小节，由模型对照原谱裁定。脚本只读并打印报告。
-3. **导出和试听。** 本地生成 MIDI、MusicXML 和三个中文读屏版本，包括长笛音区版、数字简洁版和盲文标准音组版。Windows 提供后台 MIDI 播放脚本。读屏文本采用盲文报谱的音组省写规则。
+1. 说明乐器、谱种和所需声部。先看整页，五线谱用彩色标尺，简谱按行读取。照片有阴影、透视变形时可用 scripts/photo_page.py 生成副本，保留原图核对。页面弯曲和遮挡仍需人工检查。
+2. 单旋律五线谱执行几何二审。所有谱种都要独立复核演奏记号，核对方向、起止音、作用范围和所属声部。详见[复核规则](references/performance-marks.md)和[图例索引](references/mark-atlas/index.tsv)。14 类、29 张图收录 892 个参考字形，仅供查阅，不能自动判定所有奏法。
+3. 核对拍数并回读 MusicXML，检查原谱记号是否在导出过程中丢失。常规识谱交付 MusicXML 和纯演奏 MP3。复杂变拍、同谱表多声部、民族乐器技法和装饰音需要单独处理并核对，不能只依赖通用导出器。
+4. 另有需求时使用核验稿生成读屏材料或按[抱朴流程](references/baopu-audio.md)制作慢练音频。仓库提供慢练制作规则，未打包语音服务、个人配置或标准原件。
 
-细节和命令在 [SKILL.md](SKILL.md)。如需先确认本地导出是否可用，可运行这个原创两小节示例。
+## 试运行
+
+在技能目录执行。双文件导出还需要系统 PATH 中的 FluidSynth、FFmpeg 和有权使用的 General MIDI 音色库。将 bank.sf2 换成实际文件路径。
+
+```sh
+python -X utf8 scripts/review_pair.py examples/two-measures.json output/demo --sf bank.sf2 --program 73
+```
+
+只测试原有 MusicXML、MIDI 和读屏文本导出可运行下面的命令，无需安装上述音频工具。
 
 ```sh
 python -X utf8 scripts/build_verified_score.py examples/two-measures.json --out-dir tmp/demo --prefix demo --instrument flute --register-shift -1

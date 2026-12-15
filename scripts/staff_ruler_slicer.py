@@ -215,34 +215,135 @@ def detect_staves(gray: np.ndarray) -> List[Dict]:
     thresh = max(band_w * 0.38, np.max(row_smooth) * 0.35)
     active_rows = np.where(row_smooth >= thresh)[0]
 
-    # Group contiguous active y rows into single line centroids
+    # Group contiguous active y rows into single line centroids (and track [start, end] span)
     line_ys: List[float] = []
+    line_spans: List[int] = []
+    line_ranges: List[Tuple[int, int]] = []
     if len(active_rows) > 0:
-        start = active_rows[0]
-        prev = active_rows[0]
+        start = int(active_rows[0])
+        prev = int(active_rows[0])
         for r in active_rows[1:]:
-            if r <= prev + 3:
-                prev = r
+            ri = int(r)
+            if ri <= prev + 3:
+                prev = ri
             else:
                 weights = row_counts[start : prev + 1]
                 ys = np.arange(start, prev + 1, dtype=np.float64)
                 wsum = float(np.sum(weights))
                 line_ys.append(float(np.sum(ys * weights) / wsum) if wsum > 0 else float(0.5 * (start + prev)))
-                start = r
-                prev = r
+                line_spans.append(prev - start + 1)
+                line_ranges.append((start, prev))
+                start = ri
+                prev = ri
         weights = row_counts[start : prev + 1]
         ys = np.arange(start, prev + 1, dtype=np.float64)
         wsum = float(np.sum(weights))
         line_ys.append(float(np.sum(ys * weights) / wsum) if wsum > 0 else float(0.5 * (start + prev)))
+        line_spans.append(prev - start + 1)
+        line_ranges.append((start, prev))
 
-    # Group into 5-line staves with consistent spacing S
+    # Helper to score how truly a candidate y spans left/mid/right as a real thin staff line
+    bands = [
+        (int(w * 0.12), int(w * 0.38)),
+        (int(w * 0.38), int(w * 0.62)),
+        (int(w * 0.62), int(w * 0.88)),
+    ]
+
+    def _score_y_line(yc: float, med_s: float, span_px: int = 4) -> float:
+        pad_y = max(4, int(round(0.35 * med_s)))
+        r0 = max(0, int(round(yc)) - pad_y)
+        r1 = min(h, int(round(yc)) + pad_y + 1)
+        band_covs: List[float] = []
+        for bx0, bx1 in bands:
+            bw = max(1, bx1 - bx0)
+            rc = np.sum(horiz[r0:r1, bx0:bx1] > 0, axis=1)
+            band_covs.append(float(np.max(rc)) / bw if len(rc) > 0 else 0.0)
+        score = float(np.mean(band_covs)) + 1.5 * float(np.min(band_covs))
+        if span_px > max(7, int(round(med_s * 0.32))):
+            score *= 0.35
+        return score
+
+    # Estimate page-dominant staff space S from thin-line gaps
+    thin_ys = [y for y, sp in zip(line_ys, line_spans) if sp <= max(10, int(h * 0.003))]
+    cand_gaps = [thin_ys[k + 1] - thin_ys[k] for k in range(len(thin_ys) - 1) if 8.0 <= (thin_ys[k + 1] - thin_ys[k]) <= h * 0.03]
+    page_med_s: Optional[float] = float(np.median(cand_gaps)) if len(cand_gaps) >= 4 else None
+
+    # Find 5-line arithmetic progressions in line_ys (immune to intruding mid-staff beams
+    # and to a single outer line merged into a thick 32nd-note triple beam!)
+    def _match_y(target_y: float, tol: float) -> Optional[Tuple[int, float, int]]:
+        best_idx = None
+        best_err = tol + 1.0
+        for idx_c, (yc, sp, (y0_r, y1_r)) in enumerate(zip(line_ys, line_spans, line_ranges)):
+            err = abs(yc - target_y)
+            if err <= tol and err < best_err:
+                best_err = err
+                best_idx = idx_c
+        if best_idx is not None:
+            return best_idx, line_ys[best_idx], line_spans[best_idx]
+        # Fallback: target_y falls inside a thick beam block that absorbed that staff line
+        for idx_c, (yc, sp, (y0_r, y1_r)) in enumerate(zip(line_ys, line_spans, line_ranges)):
+            if sp >= 14 and (y0_r - tol * 0.5) <= target_y <= (y1_r + tol * 0.5):
+                return idx_c, target_y, 5
+        return None
+
     staves: List[Dict] = []
+    used_y_min = -1e9
     i = 0
-    while i + 4 < len(line_ys):
-        group = line_ys[i : i + 5]
-        gaps = [group[k + 1] - group[k] for k in range(4)]
-        med_s = float(np.median(gaps))
-        if med_s >= 6.0 and all(abs(g - med_s) <= max(3.0, med_s * 0.24) for g in gaps):
+    while i < len(line_ys):
+        y_start = line_ys[i]
+        if y_start < used_y_min:
+            i += 1
+            continue
+
+        # Try candidate spacings S from nearby forward points (or page_med_s)
+        trial_ss: List[float] = []
+        for j in range(i + 1, min(len(line_ys), i + 5)):
+            g = line_ys[j] - y_start
+            if 6.0 <= g <= h * 0.04:
+                trial_ss.append(g)
+        if page_med_s is not None and not any(abs(s - page_med_s) <= page_med_s * 0.2 for s in trial_ss):
+            trial_ss.append(page_med_s)
+
+        best_run: Optional[Tuple[List[float], List[int], float]] = None
+        for s_try in trial_ss:
+            tol = max(3.0, s_try * 0.24)
+            # Expand backward by 1 line in case L5 was absorbed by a thick beam right above y_start!
+            chain_ys = [y_start]
+            chain_spans = [line_spans[i]]
+            prev_m = _match_y(y_start - s_try, tol)
+            if prev_m is not None and (y_start - s_try) >= used_y_min:
+                chain_ys.insert(0, prev_m[1])
+                chain_spans.insert(0, prev_m[2])
+            # Expand forward along exact arithmetic grid y_start + k*s_try
+            step_k = 1
+            cur_s = s_try
+            while step_k <= 7:
+                tgt = chain_ys[-1] + cur_s
+                m_hit = _match_y(tgt, tol)
+                if m_hit is None:
+                    break
+                chain_ys.append(m_hit[1])
+                chain_spans.append(m_hit[2])
+                if len(chain_ys) >= 2:
+                    cur_s = float(np.median([chain_ys[k + 1] - chain_ys[k] for k in range(len(chain_ys) - 1)]))
+                step_k += 1
+
+            if len(chain_ys) >= 5:
+                # Pick highest-scoring 5-line window inside chain (rejects beam at L5-S or L1+S)
+                scores = [_score_y_line(yc, cur_s, sp) for yc, sp in zip(chain_ys, chain_spans)]
+                for off in range(0, len(chain_ys) - 4):
+                    win_ys = chain_ys[off : off + 5]
+                    win_gaps = [win_ys[k + 1] - win_ys[k] for k in range(4)]
+                    if not all(abs(g - cur_s) <= tol for g in win_gaps):
+                        continue
+                    ws = float(sum(scores[off : off + 5]))
+                    if best_run is None or ws > best_run[2]:
+                        best_run = (win_ys, chain_spans[off : off + 5], ws)
+
+        if best_run is not None:
+            group = best_run[0]
+            gaps = [group[k + 1] - group[k] for k in range(4)]
+            med_s = float(np.median(gaps))
             y_top = group[0]   # L5
             y_bot = group[4]   # L1
             y0 = max(0, int(round(y_top - 4)))
@@ -266,7 +367,9 @@ def detect_staves(gray: np.ndarray) -> List[Dict]:
                     "x_right": x_right,
                 }
             )
-            i += 5
+            used_y_min = y_bot + med_s * 1.4
+            while i < len(line_ys) and line_ys[i] < used_y_min:
+                i += 1
         else:
             i += 1
     return staves
@@ -728,6 +831,9 @@ def process_score(
             pad_x = int(round(0.9 * st["space"]))
             chunks_meta = []
 
+            st_clef = ("treble" if (sidx % 2 == 1) else "bass") if clef == "piano" else clef
+            st_legend = legend_map.get(st_clef, legend_map["treble"])
+
             # Always save a left-header crop for System 1 (clef/key/time signature check)
             if sidx == 1:
                 hdr_x1 = min(st["x_right"], st["x_left"] + int(round(16 * st["space"])))
@@ -736,8 +842,8 @@ def process_score(
                     st,
                     max(0, st["x_left"] - pad_x),
                     hdr_x1,
-                    clef=clef,
-                    title_text=f"P{pno} Sys1 HEADER | {legend}",
+                    clef=st_clef,
+                    title_text=f"P{pno} Sys1 HEADER | {st_legend}",
                     annotate_heads=False,
                 )
                 hdr_path = out_dir / f"p{pno:02d}_sys{sidx:02d}_header.png"
@@ -754,13 +860,13 @@ def process_score(
                     (bars[bi], bars[bi + 1], bi == 0)
                     for bi in range(m_start, m_end)
                 ]
-                title = f"P{pno} Sys{sidx} Chunk{c_idx} (bars {m_start+1}-{m_end}/{n_measures}) | {legend}"
+                title = f"P{pno} Sys{sidx} Chunk{c_idx} (bars {m_start+1}-{m_end}/{n_measures}) | {st_legend}"
                 chunk_img, bar_heads = render_chunk_with_ruler(
                     gray,
                     st,
                     bx0,
                     bx1,
-                    clef=clef,
+                    clef=st_clef,
                     title_text=title,
                     annotate_heads=annotate_heads,
                     measure_bounds_x=m_bounds,
@@ -831,7 +937,7 @@ def main() -> None:
     parser.add_argument("input", type=Path, help="Input PDF or image file")
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for ruler-annotated slices")
     parser.add_argument("--dpi", type=int, default=500, help="PDF render DPI (default: 500)")
-    parser.add_argument("--clef", choices=["treble", "bass", "generic"], default="treble")
+    parser.add_argument("--clef", choices=["treble", "bass", "piano", "generic"], default="treble")
     parser.add_argument("--measures-per-chunk", type=int, default=2, help="Measures per slice (default: 2)")
     parser.add_argument("--pages", type=str, default="", help="Comma-separated 1-based pages, e.g. 1,2")
     parser.add_argument("--systems", type=str, default="", help="Comma-separated 1-based system indices, e.g. 8,9,10")
