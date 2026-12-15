@@ -1,4 +1,4 @@
 interface:
-  display_name: "乐谱识别与复核"
-  short_description: "按谱种核对音符、演奏记号和声部，生成总谱与纯演奏试听。"
-  default_prompt: "使用 $score-pdf-to-text 按乐器和谱种识谱，独立复核演奏记号，交付 MusicXML 和纯演奏 MP3。"
+  display_name: "给视障者的抱朴老师 · 识谱引擎"
+  short_description: "复用已确认的谱子，按乐器复核新谱记号，导出 MusicXML 和 MIDI。"
+  default_prompt: "使用 $score-pdf-to-text 先查定稿，新谱按乐器查符号仓库，复核后交付 MusicXML 和 MIDI。"

@@ -19,7 +19,7 @@
       "events": [
         {"rest": true, "type": "quarter"},
         {"pitch": "F#5", "type": "quarter"},
-        {"pitch": "F5", "type": "quarter"},
+        {"pitch": "Fn5", "type": "quarter"},
         {"pitch": "E5", "type": "quarter"}
       ]
     }
